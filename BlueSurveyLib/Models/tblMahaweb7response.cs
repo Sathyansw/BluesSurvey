@@ -6,12 +6,17 @@ namespace BlueSurveyLib.Models
     [Table("tblMahaweb7response")]
     public class tblMahaweb7response
     {
-        public int? responseid { get; set; }
+        [Key]
+        [DatabaseGenerated(DatabaseGeneratedOption.None)]
+        public int Responseid { get; set; }
 
         [StringLength(50)]
         [Column(TypeName = "varchar(50)")]
-        public string? responsetext { get; set; }
+        public string? ResponseText { get; set; }
 
         public int? qid { get; set; }
+
+        [ForeignKey(nameof(qid))]
+        public tblMahaweb7Questions? Question { get; set; }
     }
 }

@@ -10,7 +10,7 @@ namespace BluesSurvey.Data
         {
         }
 
-        public DbSet<tblMahawebdata> tblMahawebdata => Set<tblMahawebdata>();
+        public DbSet<tblData> tblData => Set<tblData>();
         public DbSet<tblMahaweb7Questions> tblMahaweb7Questions => Set<tblMahaweb7Questions>();
         public DbSet<tblMahaweb7response> tblMahaweb7response => Set<tblMahaweb7response>();
         public DbSet<TblUsers> tblusers => Set<TblUsers>();
@@ -28,10 +28,18 @@ namespace BluesSurvey.Data
         {
             base.OnModelCreating(modelBuilder);
 
-            modelBuilder.Entity<tblMahawebdata>().HasNoKey();
-            modelBuilder.Entity<tblMahaweb7Questions>().HasNoKey();
-            modelBuilder.Entity<tblMahaweb7response>().HasNoKey();
-            modelBuilder.Entity<TblUsers>().HasNoKey();
+            modelBuilder.Entity<tblMahaweb7response>()
+                .HasOne(r => r.Question)
+                .WithMany(q => q.Responses)
+                .HasForeignKey(r => r.qid)
+                .HasConstraintName("FK_tblResponse_tblResponse");
+
+            modelBuilder.Entity<tblMahaweb7Questions>().HasData(SeedData.GetQuestions());
+            modelBuilder.Entity<tblMahaweb7response>().HasData(SeedData.GetResponses());
+
+            modelBuilder.Entity<TblUsers>()
+                .ToTable("tblusers", t => t.ExcludeFromMigrations())
+                .HasNoKey();
         }
     }
 }

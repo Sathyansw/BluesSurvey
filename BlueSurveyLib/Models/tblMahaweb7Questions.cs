@@ -6,7 +6,9 @@ namespace BlueSurveyLib.Models
     [Table("tblMahaweb7Questions")]
     public class tblMahaweb7Questions
     {
-        public bool? qid { get; set; }
+        [Key]
+        [DatabaseGenerated(DatabaseGeneratedOption.None)]
+        public int qid { get; set; }
 
         [StringLength(50)]
         [Column(TypeName = "varchar(50)")]
@@ -20,5 +22,7 @@ namespace BlueSurveyLib.Models
         public string? spantext { get; set; }
 
         public int? spanid { get; set; }
+
+        public ICollection<tblMahaweb7response> Responses { get; set; } = new List<tblMahaweb7response>();
     }
 }

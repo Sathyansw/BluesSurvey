@@ -11,18 +11,11 @@
 
             <div class="mb-3">
                 <label for="accountId" class="form-label">Account Id</label>
-                <input type="text" id="accountId" name="accountId" class="form-control" value="@ViewBag.SubmittedAccountId" />
+                <input type="text" id="accountId" name="accountId" inputmode="numeric" class="form-control" value="@ViewBag.SubmittedAccountId" />
                 <span class="text-danger">@Html.ValidationMessage("accountId")</span>
             </div>
 
             <button type="submit" class="btn btn-primary">Submit</button>
         </form>
-
-        @if (ViewBag.SubmittedAccountId != null)
-        {
-            <div class="alert alert-info mt-3" role="alert">
-                Submitted Account Id: <strong>@ViewBag.SubmittedAccountId</strong>
-            </div>
-        }
     </div>
 </div>
