@@ -1,0 +1,338 @@
+@model SurveyPageViewModel
+@{
+    ViewData["Title"] = "Survey";
+    var pageSize = Math.Max(4, Model.PageSize);
+    var totalQuestions = Model.Questions.Count;
+    var totalPages = totalQuestions == 0 ? 0 : (int)Math.Ceiling(totalQuestions / (double)pageSize);
+}
+
+<div class="row justify-content-center mt-4">
+    <div class="col-md-9 col-lg-7">
+        <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+            <h2 class="mb-0">Survey</h2>
+            <div class="d-flex align-items-center gap-2">
+                <div class="btn-group" role="group" aria-label="Language toggle" id="languageToggleGroup">
+                    <button type="button" class="btn btn-sm btn-primary active" data-lang-id="1">English</button>
+                    <button type="button" class="btn btn-sm btn-outline-primary" data-lang-id="2">Spanish</button>
+                </div>
+                <span class="badge bg-secondary">Account Id: @Model.AccountId</span>
+            </div>
+        </div>
+
+        @if (totalQuestions == 0)
+        {
+            <div class="alert alert-warning">
+                No survey questions were found.
+            </div>
+            <a asp-controller="Account" asp-action="Index" class="btn btn-secondary">Back</a>
+        }
+        else
+        {
+            <form asp-controller="Survey" asp-action="Submit" method="post" id="surveyForm">
+                <input type="hidden" name="accountId" value="@Model.AccountId" />
+                <input type="hidden" name="langId" id="langIdInput" value="@Model.LangId" />
+
+                <div class="card shadow-sm">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <span id="pageCounter" class="fw-semibold">Page 1 of @totalPages</span>
+                        <span class="text-muted small" id="totalQuestionsLabel">Total Questions: @totalQuestions</span>
+                    </div>
+
+                    <div class="card-body">
+                        <div id="surveyPagesContainer">
+                            @for (var pageIndex = 0; pageIndex < totalPages; pageIndex++)
+                            {
+                                var pageQuestions = Model.Questions.Skip(pageIndex * pageSize).Take(pageSize).ToList();
+                                <div class="survey-page @(pageIndex == 0 ? "" : "d-none")" data-page="@pageIndex">
+                                    @foreach (var question in pageQuestions)
+                                    {
+                                        var englishResponses = question.Responses
+                                            .Where(r => r.Responseid < 100)
+                                            .OrderBy(r => r.Responseid)
+                                            .ToList();
+                                        var hasOptions = englishResponses.Count > 0;
+                                        <div class="survey-question border rounded p-3 mb-3"
+                                             data-question-id="@question.qid"
+                                             data-page-index="@pageIndex"
+                                             data-has-options="@(hasOptions ? "true" : "false")">
+                                            <h5 class="card-title mb-2">@(question.qorder ?? question.qid). @question.qtext</h5>
+
+                                            @if (hasOptions)
+                                            {
+                                                @foreach (var response in englishResponses)
+                                                {
+                                                    var inputId = $"q_{question.qid}_r_{response.Responseid}";
+                                                    <div class="form-check mb-1">
+                                                        <input class="form-check-input"
+                                                               type="radio"
+                                                               name="answers[@question.qid]"
+                                                               id="@inputId"
+                                                               value="@response.Responseid" />
+                                                        <label class="form-check-label" for="@inputId">
+                                                            @response.ResponseText
+                                                        </label>
+                                                    </div>
+                                                }
+                                            }
+                                            else
+                                            {
+                                                <p class="text-muted mb-0 small">No response options configured for this question.</p>
+                                            }
+                                        </div>
+                                    }
+                                </div>
+                            }
+                        </div>
+
+                        <nav aria-label="Survey pagination" class="mt-3 @(totalPages > 1 ? "" : "d-none")" id="paginationNav">
+                            <ul class="pagination justify-content-center mb-0" id="surveyPagination">
+                                @for (var p = 0; p < totalPages; p++)
+                                {
+                                    <li class="page-item @(p == 0 ? "active" : "")" data-page-item="@p">
+                                        <button type="button" class="page-link" data-goto-page="@p">@(p + 1)</button>
+                                    </li>
+                                }
+                            </ul>
+                        </nav>
+                    </div>
+
+                    <div class="card-footer d-flex justify-content-between">
+                        <div class="d-flex gap-2">
+                            <button type="button" id="backBtn" class="btn btn-secondary">Back</button>
+                            <button type="button" id="clearBtn" class="btn btn-outline-danger">Clear</button>
+                        </div>
+                        <div class="d-flex gap-2">
+                            <button type="button" id="nextBtn" class="btn btn-primary">Next</button>
+                            <button type="submit" id="submitBtn" class="btn btn-success">Submit</button>
+                        </div>
+                    </div>
+                </div>
+            </form>
+        }
+    </div>
+</div>
+
+@section Scripts {
+    @if (totalQuestions > 0)
+    {
+        <script>
+            (function () {
+                const pageSize = @pageSize;
+                const pagesContainer = document.getElementById('surveyPagesContainer');
+                const paginationNav = document.getElementById('paginationNav');
+                const paginationList = document.getElementById('surveyPagination');
+                const pageCounter = document.getElementById('pageCounter');
+                const totalQuestionsLabel = document.getElementById('totalQuestionsLabel');
+                const backBtn = document.getElementById('backBtn');
+                const clearBtn = document.getElementById('clearBtn');
+                const nextBtn = document.getElementById('nextBtn');
+                const surveyForm = document.getElementById('surveyForm');
+                const langIdInput = document.getElementById('langIdInput');
+                const languageButtons = document.querySelectorAll('#languageToggleGroup [data-lang-id]');
+                const accountUrl = '@Url.Action("Index", "Account")';
+                const languageUrl = '@Url.Action("GetSurveyByLanguage", "Survey")';
+                let currentPage = 0;
+
+                function getPages() {
+                    return pagesContainer.querySelectorAll('.survey-page');
+                }
+
+                function getPageItems() {
+                    return paginationList.querySelectorAll('[data-page-item]');
+                }
+
+                function showPage(index) {
+                    const pages = getPages();
+                    const pageItems = getPageItems();
+                    const totalPages = pages.length;
+
+                    if (totalPages === 0) {
+                        pageCounter.textContent = 'Page 0 of 0';
+                        nextBtn.disabled = true;
+                        return;
+                    }
+
+                    currentPage = Math.max(0, Math.min(index, totalPages - 1));
+                    pages.forEach((page, idx) => {
+                        page.classList.toggle('d-none', idx !== currentPage);
+                    });
+                    pageItems.forEach((item, idx) => {
+                        item.classList.toggle('active', idx === currentPage);
+                    });
+
+                    pageCounter.textContent = `Page ${currentPage + 1} of ${totalPages}`;
+                    nextBtn.disabled = currentPage >= totalPages - 1;
+                }
+
+                function bindPaginationClicks() {
+                    getPageItems().forEach((item) => {
+                        const btn = item.querySelector('[data-goto-page]');
+                        if (btn) {
+                            btn.addEventListener('click', function () {
+                                const targetPage = parseInt(btn.getAttribute('data-goto-page'), 10);
+                                if (!Number.isNaN(targetPage)) {
+                                    showPage(targetPage);
+                                }
+                            });
+                        }
+                    });
+                }
+
+                function updateToggleButtons(activeLangId) {
+                    languageButtons.forEach((btn) => {
+                        const btnLangId = parseInt(btn.getAttribute('data-lang-id'), 10);
+                        const isActive = btnLangId === activeLangId;
+                        btn.classList.toggle('active', isActive);
+                        btn.classList.toggle('btn-primary', isActive);
+                        btn.classList.toggle('btn-outline-primary', !isActive);
+                    });
+                }
+
+                function renderQuestions(questions) {
+                    pagesContainer.replaceChildren();
+                    paginationList.replaceChildren();
+
+                    const total = questions.length;
+                    const totalPages = total === 0 ? 0 : Math.ceil(total / pageSize);
+                    totalQuestionsLabel.textContent = `Total Questions: ${total}`;
+
+                    for (let pageIndex = 0; pageIndex < totalPages; pageIndex++) {
+                        const pageDiv = document.createElement('div');
+                        pageDiv.className = 'survey-page' + (pageIndex === 0 ? '' : ' d-none');
+                        pageDiv.setAttribute('data-page', pageIndex.toString());
+
+                        const slice = questions.slice(pageIndex * pageSize, (pageIndex + 1) * pageSize);
+                        slice.forEach((q) => {
+                            const hasOptions = Array.isArray(q.responses) && q.responses.length > 0;
+                            const qDiv = document.createElement('div');
+                            qDiv.className = 'survey-question border rounded p-3 mb-3';
+                            qDiv.setAttribute('data-question-id', q.qid.toString());
+                            qDiv.setAttribute('data-page-index', pageIndex.toString());
+                            qDiv.setAttribute('data-has-options', hasOptions ? 'true' : 'false');
+
+                            const title = document.createElement('h5');
+                            title.className = 'card-title mb-2';
+                            title.textContent = `${q.qorder}. ${q.questionText || ''}`;
+                            qDiv.appendChild(title);
+
+                            if (hasOptions) {
+                                q.responses.forEach((r) => {
+                                    const checkDiv = document.createElement('div');
+                                    checkDiv.className = 'form-check mb-1';
+
+                                    const inputId = `q_${q.qid}_r_${r.responseId}`;
+                                    const input = document.createElement('input');
+                                    input.className = 'form-check-input';
+                                    input.type = 'radio';
+                                    input.name = `answers[${q.qid}]`;
+                                    input.id = inputId;
+                                    input.value = r.responseId.toString();
+
+                                    const label = document.createElement('label');
+                                    label.className = 'form-check-label';
+                                    label.setAttribute('for', inputId);
+                                    label.textContent = r.responseText || '';
+
+                                    checkDiv.appendChild(input);
+                                    checkDiv.appendChild(label);
+                                    qDiv.appendChild(checkDiv);
+                                });
+                            } else {
+                                const emptyMsg = document.createElement('p');
+                                emptyMsg.className = 'text-muted mb-0 small';
+                                emptyMsg.textContent = 'No response options configured for this question.';
+                                qDiv.appendChild(emptyMsg);
+                            }
+
+                            pageDiv.appendChild(qDiv);
+                        });
+
+                        pagesContainer.appendChild(pageDiv);
+
+                        const li = document.createElement('li');
+                        li.className = 'page-item' + (pageIndex === 0 ? ' active' : '');
+                        li.setAttribute('data-page-item', pageIndex.toString());
+
+                        const pageBtn = document.createElement('button');
+                        pageBtn.type = 'button';
+                        pageBtn.className = 'page-link';
+                        pageBtn.setAttribute('data-goto-page', pageIndex.toString());
+                        pageBtn.textContent = (pageIndex + 1).toString();
+
+                        li.appendChild(pageBtn);
+                        paginationList.appendChild(li);
+                    }
+
+                    paginationNav.classList.toggle('d-none', totalPages <= 1);
+                    bindPaginationClicks();
+                    showPage(0);
+                }
+
+                languageButtons.forEach((btn) => {
+                    btn.addEventListener('click', async function () {
+                        const selectedLangId = parseInt(btn.getAttribute('data-lang-id'), 10);
+                        if (Number.isNaN(selectedLangId) || selectedLangId === parseInt(langIdInput.value, 10)) {
+                            return;
+                        }
+
+                        try {
+                            const response = await fetch(`${languageUrl}?langId=${encodeURIComponent(selectedLangId)}`, {
+                                headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                            });
+                            if (!response.ok) {
+                                throw new Error('Failed to load questions.');
+                            }
+
+                            const data = await response.json();
+                            langIdInput.value = data.langId.toString();
+                            updateToggleButtons(data.langId);
+                            renderQuestions(data.questions || []);
+                        } catch (err) {
+                            alert('Unable to switch language right now. Please try again.');
+                        }
+                    });
+                });
+
+                backBtn.addEventListener('click', function () {
+                    if (currentPage > 0) {
+                        showPage(currentPage - 1);
+                    } else {
+                        window.location.href = accountUrl;
+                    }
+                });
+
+                nextBtn.addEventListener('click', function () {
+                    const totalPages = getPages().length;
+                    if (currentPage < totalPages - 1) {
+                        showPage(currentPage + 1);
+                    }
+                });
+
+                clearBtn.addEventListener('click', function () {
+                    surveyForm.querySelectorAll('input[type="radio"]:checked').forEach((radio) => {
+                        radio.checked = false;
+                    });
+                });
+
+                surveyForm.addEventListener('submit', function (e) {
+                    const questionsWithOptions = pagesContainer.querySelectorAll('.survey-question[data-has-options="true"]');
+                    for (const questionEl of questionsWithOptions) {
+                        const checked = questionEl.querySelector('input[type="radio"]:checked');
+                        if (!checked) {
+                            e.preventDefault();
+                            const targetPage = parseInt(questionEl.getAttribute('data-page-index'), 10);
+                            if (!Number.isNaN(targetPage)) {
+                                showPage(targetPage);
+                            }
+                            alert('Please select the answers before submit.');
+                            return;
+                        }
+                    }
+                });
+
+                bindPaginationClicks();
+                showPage(0);
+            })();
+        </script>
+    }
+}

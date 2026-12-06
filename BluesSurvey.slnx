@@ -1,3 +1,4 @@
 <Solution>
   <Project Path="BluesSurvey/BluesSurvey.csproj" />
+  <Project Path="BlueSurveyLib/BlueSurveyLib.csproj" />
 </Solution>
